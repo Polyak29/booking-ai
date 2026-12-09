@@ -1,0 +1,15 @@
+# Optional Postgres if you prefer Docker over local PGlite / Neon.
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+      POSTGRES_DB: booking
+    volumes:
+      - booking_pg:/var/lib/postgresql/data
+
+volumes:
+  booking_pg:
