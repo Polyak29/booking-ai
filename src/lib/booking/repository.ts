@@ -1,4 +1,3 @@
-import { endOfDay, startOfDay } from "date-fns";
 import {
   and,
   asc,
@@ -24,7 +23,37 @@ function newId(prefix: string) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
-/** LLM often passes same midnight for "завтра" — expand to a full local day. */
+const MOSCOW_TZ = "Europe/Moscow";
+
+function moscowYmd(d: Date): { year: string; month: string; day: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: MOSCOW_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  return {
+    year: parts.find((p) => p.type === "year")!.value,
+    month: parts.find((p) => p.type === "month")!.value,
+    day: parts.find((p) => p.type === "day")!.value,
+  };
+}
+
+/** Clinic demo is Moscow; Vercel runs UTC — never use host-local startOfDay. */
+function startOfMoscowDay(d: Date): Date {
+  const { year, month, day } = moscowYmd(d);
+  return new Date(`${year}-${month}-${day}T00:00:00+03:00`);
+}
+
+function endOfMoscowDay(d: Date): Date {
+  const { year, month, day } = moscowYmd(d);
+  return new Date(`${year}-${month}-${day}T23:59:59.999+03:00`);
+}
+
+/**
+ * LLM often passes same midnight for "завтра". Expand to a full Moscow calendar day.
+ * Host TZ on Vercel is UTC — date-fns startOfDay would shift "завтра" and return empty.
+ */
 function normalizeSlotRange(dateFrom?: string, dateTo?: string) {
   if (!dateFrom && !dateTo) return {};
 
@@ -35,11 +64,11 @@ function normalizeSlotRange(dateFrom?: string, dateTo?: string) {
   let to = toRaw && !Number.isNaN(toRaw.getTime()) ? toRaw : undefined;
 
   if (from && to && to.getTime() <= from.getTime()) {
-    from = startOfDay(from);
-    to = endOfDay(from);
+    from = startOfMoscowDay(from);
+    to = endOfMoscowDay(from);
   } else {
-    if (from) from = startOfDay(from);
-    if (to) to = endOfDay(to);
+    if (from) from = startOfMoscowDay(from);
+    if (to) to = endOfMoscowDay(to);
   }
 
   return { from, to };

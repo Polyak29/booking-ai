@@ -1,4 +1,4 @@
-import { addDays, addMinutes, setHours, setMinutes, startOfDay } from "date-fns";
+import { addMinutes } from "date-fns";
 import { count } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,10 +47,38 @@ function chunkText(text: string, size = 420): string[] {
   return chunks.length ? chunks : [text.trim()];
 }
 
+/** Moscow calendar day — Vercel host TZ is UTC. */
+function moscowYmd(d: Date): { year: string; month: string; day: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  return {
+    year: parts.find((p) => p.type === "year")!.value,
+    month: parts.find((p) => p.type === "month")!.value,
+    day: parts.find((p) => p.type === "day")!.value,
+  };
+}
+
+function startOfMoscowDay(d: Date): Date {
+  const { year, month, day } = moscowYmd(d);
+  return new Date(`${year}-${month}-${day}T00:00:00+03:00`);
+}
+
 function buildSlotTimes(dayOffset: number): Date[] {
-  const day = startOfDay(addDays(new Date(), dayOffset));
+  const dayStart = startOfMoscowDay(new Date());
+  // Moscow has no DST; +24h is a safe calendar step.
+  const day = new Date(dayStart.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+  const { year, month, day: d } = moscowYmd(day);
   const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17];
-  return hours.map((h) => setMinutes(setHours(day, h), 0));
+  return hours.map(
+    (h) =>
+      new Date(
+        `${year}-${month}-${d}T${String(h).padStart(2, "0")}:00:00+03:00`,
+      ),
+  );
 }
 
 function buildSlotRows(fromDay = 0, days = SLOT_DAYS_AHEAD) {
