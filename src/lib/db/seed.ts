@@ -1,10 +1,11 @@
 import { addMinutes } from "date-fns";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, notInArray } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { DEMO_PATIENT } from "../constants";
 import type { Db } from "./index";
 import {
+  appointments,
   clinics,
   documentChunks,
   documents,
@@ -103,11 +104,24 @@ function buildSlotRows(fromDay = 0, days = SLOT_DAYS_AHEAD) {
 
 /**
  * Rebuild free slots in Moscow wall time.
- * Drops unbooked rows first so old UTC-hour leftovers (Vercel host TZ) do not linger.
- * Booked slots stay — appointments keep their references.
+ * Drops unbooked rows that no appointment references (cancelled appts still hold slot_id FK).
+ * Booked slots stay.
  */
 export async function ensureFutureSlots(db: Db) {
-  await db.delete(slots).where(eq(slots.isBooked, false));
+  const referenced = await db
+    .select({ slotId: appointments.slotId })
+    .from(appointments);
+  const referencedIds = referenced.map((r) => r.slotId);
+
+  if (referencedIds.length > 0) {
+    await db
+      .delete(slots)
+      .where(
+        and(eq(slots.isBooked, false), notInArray(slots.id, referencedIds)),
+      );
+  } else {
+    await db.delete(slots).where(eq(slots.isBooked, false));
+  }
 
   const slotRows = buildSlotRows(0, SLOT_DAYS_AHEAD);
   if (!slotRows.length) return;

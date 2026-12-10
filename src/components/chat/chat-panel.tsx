@@ -40,6 +40,9 @@ export function ChatPanel() {
       const parsed = JSON.parse(error.message) as { error?: string };
       return parsed.error ?? error.message;
     } catch {
+      if (/failed to fetch|networkerror|load failed/i.test(error.message)) {
+        return "Сервер не ответил (часто 500 на Vercel или обрыв сети). Обновите страницу через минуту — это не обязательно лимит демо.";
+      }
       return error.message;
     }
   })();
