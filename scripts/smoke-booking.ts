@@ -5,6 +5,7 @@ import {
   listMyAppointments,
   searchSlots,
 } from "../src/lib/booking/repository";
+import { toMoscowOffsetIso } from "../src/lib/format";
 import { searchClinicDocs } from "../src/lib/rag/search";
 import { getDb } from "../src/lib/db";
 
@@ -17,11 +18,11 @@ async function main() {
     limit: 1,
   });
   if (!slots.length) throw new Error("No slots for therapist near Sokol");
+  if (slots[0].id.includes("Z")) {
+    throw new Error(`slot id still has UTC Z: ${slots[0].id}`);
+  }
 
-  const startsAt =
-    slots[0].startsAt instanceof Date
-      ? slots[0].startsAt.toISOString()
-      : String(slots[0].startsAt);
+  const startsAt = toMoscowOffsetIso(slots[0].startsAt);
   const booked = await createAppointment(slots[0].id, startsAt);
   if (!booked.ok) throw new Error(`book failed: ${booked.error}`);
 

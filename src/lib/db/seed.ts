@@ -3,6 +3,12 @@ import { and, count, eq, notInArray } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { DEMO_PATIENT } from "../constants";
+import {
+  CLINIC_OFFSET,
+  makeSlotId,
+  moscowYmd,
+  startOfMoscowDay,
+} from "../format";
 import type { Db } from "./index";
 import {
   appointments,
@@ -48,26 +54,6 @@ function chunkText(text: string, size = 420): string[] {
   return chunks.length ? chunks : [text.trim()];
 }
 
-/** Moscow calendar day — Vercel host TZ is UTC. */
-function moscowYmd(d: Date): { year: string; month: string; day: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  return {
-    year: parts.find((p) => p.type === "year")!.value,
-    month: parts.find((p) => p.type === "month")!.value,
-    day: parts.find((p) => p.type === "day")!.value,
-  };
-}
-
-function startOfMoscowDay(d: Date): Date {
-  const { year, month, day } = moscowYmd(d);
-  return new Date(`${year}-${month}-${day}T00:00:00+03:00`);
-}
-
 function buildSlotTimes(dayOffset: number): Date[] {
   const dayStart = startOfMoscowDay(new Date());
   // Moscow has no DST; +24h is a safe calendar step.
@@ -77,7 +63,7 @@ function buildSlotTimes(dayOffset: number): Date[] {
   return hours.map(
     (h) =>
       new Date(
-        `${year}-${month}-${d}T${String(h).padStart(2, "0")}:00:00+03:00`,
+        `${year}-${month}-${d}T${String(h).padStart(2, "0")}:00:00${CLINIC_OFFSET}`,
       ),
   );
 }
@@ -90,7 +76,7 @@ function buildSlotRows(fromDay = 0, days = SLOT_DAYS_AHEAD) {
         // Skip past times today so demos always see bookable slots.
         if (startsAt.getTime() <= Date.now()) continue;
         slotRows.push({
-          id: `slot-${doctorId}-${startsAt.toISOString()}`,
+          id: makeSlotId(doctorId, startsAt),
           doctorId,
           startsAt,
           endsAt: addMinutes(startsAt, 30),
@@ -103,11 +89,13 @@ function buildSlotRows(fromDay = 0, days = SLOT_DAYS_AHEAD) {
 }
 
 /**
- * Rebuild free slots in Moscow wall time.
- * Drops unbooked rows that no appointment references (cancelled appts still hold slot_id FK).
- * Booked slots stay.
+ * Rebuild free slots in Moscow wall time with Moscow ids (no UTC Z in id).
+ * Cancelled appointments are removed so their freed slots are not stuck with old UTC ids.
+ * Confirmed appointments keep their slots.
  */
 export async function ensureFutureSlots(db: Db) {
+  await db.delete(appointments).where(eq(appointments.status, "cancelled"));
+
   const referenced = await db
     .select({ slotId: appointments.slotId })
     .from(appointments);

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDateTime } from "@/lib/format";
+import { timeLabel } from "@/lib/format";
 
 function CardShell({
   title,
@@ -130,6 +130,7 @@ export function SlotCards({
   items: Array<{
     id: string;
     startsAt: string | Date;
+    timeLabel?: string;
     doctorName: string;
     specialtyName: string;
     clinicName: string;
@@ -148,11 +149,10 @@ export function SlotCards({
       {items.map((item) => (
         <Item
           key={item.id}
-          title={`${formatDateTime(item.startsAt)} МСК`}
+          title={item.timeLabel ?? timeLabel(item.startsAt)}
           lines={[
             `${item.doctorName} · ${item.specialtyName}`,
             `${item.clinicName}, м. ${item.metro}`,
-            `slotId: ${item.id}`,
           ]}
         />
       ))}
@@ -167,6 +167,7 @@ export function AppointmentCards({
     appointmentId: string;
     status: string;
     startsAt: string | Date;
+    timeLabel?: string;
     doctorName: string;
     specialtyName: string;
     clinicName: string;
@@ -181,11 +182,10 @@ export function AppointmentCards({
       {items.map((item) => (
         <Item
           key={item.appointmentId}
-          title={`${formatDateTime(item.startsAt)} МСК`}
+          title={item.timeLabel ?? timeLabel(item.startsAt)}
           lines={[
             `${item.doctorName} · ${item.specialtyName}`,
             `${item.clinicName}, м. ${item.metro}`,
-            `status: ${item.status} · id: ${item.appointmentId}`,
           ]}
         />
       ))}
@@ -203,6 +203,7 @@ export function BookingResultCard({
     appointment?: {
       appointmentId: string;
       startsAt: string | Date;
+      timeLabel?: string;
       doctorName: string;
       specialtyName: string;
       clinicName: string;
@@ -223,11 +224,10 @@ export function BookingResultCard({
     return (
       <CardShell title="Запись подтверждена" tone="success">
         <Item
-          title={`${formatDateTime(a.startsAt)} МСК`}
+          title={a.timeLabel ?? timeLabel(a.startsAt)}
           lines={[
             `${a.doctorName} · ${a.specialtyName}`,
             `${a.clinicName}, м. ${a.metro}`,
-            `id: ${a.appointmentId}`,
           ]}
         />
       </CardShell>

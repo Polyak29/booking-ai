@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:seed": "tsx scripts/seed.ts",
     "smoke": "tsx scripts/smoke-booking.ts",
+    "check:time": "tsx scripts/check-moscow-time.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

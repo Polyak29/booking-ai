@@ -12,6 +12,11 @@ import {
 import { DEMO_PATIENT_ID } from "../constants";
 import { getDb, type Db } from "../db";
 import {
+  endOfMoscowDay,
+  startOfMoscowDay,
+  toMoscowOffsetIso,
+} from "../format";
+import {
   appointments,
   clinics,
   doctors,
@@ -23,36 +28,9 @@ function newId(prefix: string) {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
-const MOSCOW_TZ = "Europe/Moscow";
-
-function moscowYmd(d: Date): { year: string; month: string; day: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: MOSCOW_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  return {
-    year: parts.find((p) => p.type === "year")!.value,
-    month: parts.find((p) => p.type === "month")!.value,
-    day: parts.find((p) => p.type === "day")!.value,
-  };
-}
-
-/** Clinic demo is Moscow; Vercel runs UTC — never use host-local startOfDay. */
-function startOfMoscowDay(d: Date): Date {
-  const { year, month, day } = moscowYmd(d);
-  return new Date(`${year}-${month}-${day}T00:00:00+03:00`);
-}
-
-function endOfMoscowDay(d: Date): Date {
-  const { year, month, day } = moscowYmd(d);
-  return new Date(`${year}-${month}-${day}T23:59:59.999+03:00`);
-}
-
 /**
  * LLM often passes same midnight for "завтра". Expand to a full Moscow calendar day.
- * Host TZ on Vercel is UTC — date-fns startOfDay would shift "завтра" and return empty.
+ * Host TZ on Vercel is UTC — never use host-local startOfDay.
  */
 function normalizeSlotRange(dateFrom?: string, dateTo?: string) {
   if (!dateFrom && !dateTo) return {};
@@ -258,9 +236,9 @@ export async function createAppointment(
       if (Number.isNaN(wanted.getTime()) || !sameInstant(slot.startsAt, wanted)) {
         return {
           ok: false as const,
-          error: `Время не совпало: вы просили ${confirmStartsAt}, а slotId ведёт на ${slot.startsAt.toISOString()}. Выберите слот заново — не подменяйте время.`,
+          error: `Время не совпало: вы просили ${confirmStartsAt}, а slotId ведёт на ${toMoscowOffsetIso(slot.startsAt)}. Выберите слот заново — не подменяйте время.`,
           requestedStartsAt: confirmStartsAt,
-          slotStartsAt: slot.startsAt,
+          slotStartsAt: toMoscowOffsetIso(slot.startsAt),
         };
       }
     }
@@ -425,7 +403,7 @@ export async function rescheduleAppointment(params: {
       ) {
         return {
           ok: false as const,
-          error: `Время переноса не совпало: просили ${params.confirmStartsAt}, слот ${newSlot.startsAt.toISOString()}.`,
+          error: `Время переноса не совпало: просили ${params.confirmStartsAt}, слот ${toMoscowOffsetIso(newSlot.startsAt)}.`,
         };
       }
     }
