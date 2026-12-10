@@ -1,5 +1,5 @@
 import { addMinutes } from "date-fns";
-import { count } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import fs from "node:fs";
 import path from "node:path";
 import { DEMO_PATIENT } from "../constants";
@@ -102,10 +102,13 @@ function buildSlotRows(fromDay = 0, days = SLOT_DAYS_AHEAD) {
 }
 
 /**
- * Always top up slots for the rolling window: now → +5 days.
- * Existing/booked rows are kept (same id → onConflictDoNothing).
+ * Rebuild free slots in Moscow wall time.
+ * Drops unbooked rows first so old UTC-hour leftovers (Vercel host TZ) do not linger.
+ * Booked slots stay — appointments keep their references.
  */
 export async function ensureFutureSlots(db: Db) {
+  await db.delete(slots).where(eq(slots.isBooked, false));
+
   const slotRows = buildSlotRows(0, SLOT_DAYS_AHEAD);
   if (!slotRows.length) return;
 

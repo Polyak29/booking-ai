@@ -10,14 +10,28 @@ import {
   searchSlots,
   searchSpecialties,
 } from "../booking/repository";
+import { formatDateTime, toMoscowOffsetIso } from "../format";
 import { searchClinicDocs } from "../rag/search";
 
+/**
+ * Dates go out as Moscow offset ISO (+03:00), not Z —
+ * otherwise the model reads the UTC hour and says «15:00» while the card shows 18:00.
+ */
 function serializeDates<T>(value: T): T {
   return JSON.parse(
-    JSON.stringify(value, (_key, v) =>
-      v instanceof Date ? v.toISOString() : v,
-    ),
+    JSON.stringify(value, (_key, v) => {
+      if (v instanceof Date) return toMoscowOffsetIso(v);
+      return v;
+    }),
   ) as T;
+}
+
+function withTimeLabel<T extends { startsAt?: string | Date }>(row: T) {
+  if (row.startsAt == null) return row;
+  return {
+    ...row,
+    timeLabel: `${formatDateTime(row.startsAt)} (МСК)`,
+  };
 }
 
 export const bookingTools = {
@@ -52,7 +66,7 @@ export const bookingTools = {
 
   searchSlots: tool({
     description:
-      "Поиск свободных слотов. Используй перед записью. Не выдумывай слоты. Для «завтра» можно не передавать даты — или dateFrom=начало дня, dateTo=конец того же дня.",
+      "Поиск свободных слотов. Время в ответе — МСК (+03:00). Смотри timeLabel / startsAt, не час из UTC Z. Для «завтра» даты можно не передавать.",
     inputSchema: z.object({
       specialty: z.string().optional(),
       clinicId: z.string().optional(),
@@ -61,35 +75,47 @@ export const bookingTools = {
       dateFrom: z
         .string()
         .optional()
-        .describe("ISO начала дня (локально), не одна и та же полуночь в dateTo"),
+        .describe("ISO начала дня по Москве"),
       dateTo: z
         .string()
         .optional()
-        .describe("ISO конца дня; если равно dateFrom — сервер сам растянет на сутки"),
+        .describe("ISO конца дня по Москве; если равно dateFrom — сервер растянет сутки"),
       limit: z.number().int().min(1).max(12).optional(),
     }),
-    execute: async (input) => serializeDates(await searchSlots(input)),
+    execute: async (input) => {
+      const rows = await searchSlots(input);
+      return serializeDates(rows.map(withTimeLabel));
+    },
   }),
 
   createAppointment: tool({
     description:
-      "Создать запись. Обязательно передай confirmStartsAt = точное startsAt выбранного слота из searchSlots (то время, которое назвал пользователь). Если такого слота нет — не вызывай createAppointment, предложи ближайшие.",
+      "Создать запись. confirmStartsAt = startsAt из searchSlots (с +03:00). Не подменяй время.",
     inputSchema: z.object({
       slotId: z.string().describe("id слота из searchSlots"),
       confirmStartsAt: z
         .string()
-        .describe(
-          "ISO startsAt того же слота. Должен совпасть с БД — защита от путаницы slotId.",
-        ),
+        .describe("Тот же startsAt слота (МСК +03:00)."),
     }),
-    execute: async ({ slotId, confirmStartsAt }) =>
-      serializeDates(await createAppointment(slotId, confirmStartsAt)),
+    execute: async ({ slotId, confirmStartsAt }) => {
+      const result = await createAppointment(slotId, confirmStartsAt);
+      if (result.ok && result.appointment) {
+        return serializeDates({
+          ...result,
+          appointment: withTimeLabel(result.appointment),
+        });
+      }
+      return serializeDates(result);
+    },
   }),
 
   listMyAppointments: tool({
-    description: "Список активных записей демо-пациента.",
+    description: "Список активных записей демо-пациента. Время в МСК.",
     inputSchema: z.object({}),
-    execute: async () => serializeDates(await listMyAppointments()),
+    execute: async () => {
+      const rows = await listMyAppointments();
+      return serializeDates(rows.map(withTimeLabel));
+    },
   }),
 
   cancelAppointment: tool({
@@ -103,14 +129,22 @@ export const bookingTools = {
 
   rescheduleAppointment: tool({
     description:
-      "Перенести запись на другой свободный слот. Передай confirmStartsAt = startsAt нового слота.",
+      "Перенести запись на другой свободный слот. confirmStartsAt = startsAt нового слота (МСК).",
     inputSchema: z.object({
       appointmentId: z.string(),
       newSlotId: z.string(),
-      confirmStartsAt: z.string().describe("ISO startsAt нового слота"),
+      confirmStartsAt: z.string().describe("ISO startsAt нового слота (+03:00)"),
     }),
-    execute: async (input) =>
-      serializeDates(await rescheduleAppointment(input)),
+    execute: async (input) => {
+      const result = await rescheduleAppointment(input);
+      if (result.ok && result.appointment) {
+        return serializeDates({
+          ...result,
+          appointment: withTimeLabel(result.appointment),
+        });
+      }
+      return serializeDates(result);
+    },
   }),
 
   searchClinicDocs: tool({

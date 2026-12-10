@@ -148,7 +148,7 @@ export function SlotCards({
       {items.map((item) => (
         <Item
           key={item.id}
-          title={formatDateTime(item.startsAt)}
+          title={`${formatDateTime(item.startsAt)} МСК`}
           lines={[
             `${item.doctorName} · ${item.specialtyName}`,
             `${item.clinicName}, м. ${item.metro}`,
@@ -181,7 +181,7 @@ export function AppointmentCards({
       {items.map((item) => (
         <Item
           key={item.appointmentId}
-          title={formatDateTime(item.startsAt)}
+          title={`${formatDateTime(item.startsAt)} МСК`}
           lines={[
             `${item.doctorName} · ${item.specialtyName}`,
             `${item.clinicName}, м. ${item.metro}`,
@@ -223,7 +223,7 @@ export function BookingResultCard({
     return (
       <CardShell title="Запись подтверждена" tone="success">
         <Item
-          title={formatDateTime(a.startsAt)}
+          title={`${formatDateTime(a.startsAt)} МСК`}
           lines={[
             `${a.doctorName} · ${a.specialtyName}`,
             `${a.clinicName}, м. ${a.metro}`,
